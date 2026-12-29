@@ -1,0 +1,20 @@
+{
+  "name": "dev-zcode-plugin-9cb60fd2",
+  "plugins": [
+    {
+      "name": "monaco-code-panel",
+      "source": "./monaco-code-panel",
+      "version": "0.6.3",
+      "description": "Code editor panel for ZCode: a Monaco (VS Code kernel) based file tree + tab editor that opens directly in a ZCode panel. No web server, no port — file access goes through MCP tools bounded to the workspace root. Multi-language syntax highlighting, smart indent, bracket colorization, JSON diagnostics, tabs, global search and quick open.",
+      "displayName": "代码编辑器",
+      "displayName_i18n": {
+        "zh-CN": "代码编辑器",
+        "en-US": "Code Editor"
+      },
+      "description_i18n": {
+        "zh-CN": "在 ZCode 面板内直接打开的代码编辑器:文件树+多标签,语法着色、智能缩进、JSON 诊断。无 web 服务,文件访问经 MCP 工具限定工作区内。"
+      },
+      "category": "productivity"
+    }
+  ]
+}

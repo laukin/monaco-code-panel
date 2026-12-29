@@ -1,0 +1,2237 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code Editor</title>
+<style>/* Monaco Code Editor — VS Code dark+ inspired theme */
+:root {
+  --bg: #1e1e1e;
+  --bg-alt: #252526;
+  --bg-deep: #181818;
+  --border: #3c3c3c;
+  --fg: #cccccc;
+  --fg-dim: #858585;
+  --accent: #0e639c;
+  --accent-hover: #1177bb;
+  --dirty: #e2c08d;
+  --err: #f48771;
+  --warn: #cca700;
+  --ok: #4ec9b0;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  background: var(--bg);
+  color: var(--fg);
+}
+button { font-family: inherit; }
+.hidden { display: none !important; }
+.dim { color: var(--fg-dim); }
+
+#app { display: flex; flex-direction: column; height: 100vh; }
+
+/* ---------- title bar ---------- */
+#titlebar {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 36px; padding: 0 10px;
+  background: var(--bg-deep); border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.tb-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.logo { color: var(--accent-hover); font-size: 16px; }
+.title { font-weight: 600; white-space: nowrap; }
+.root-path {
+  color: var(--fg-dim); font-size: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 46vw;
+}
+.tb-right { display: flex; align-items: center; gap: 8px; }
+.btn {
+  background: #3a3d41; color: var(--fg); border: 1px solid var(--border);
+  padding: 3px 12px; border-radius: 3px; cursor: pointer; font-size: 12px;
+}
+.btn:hover { background: #45494e; }
+.btn.primary { background: var(--accent); border-color: var(--accent); }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.wide { width: 100%; padding: 5px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.srv-status { color: var(--ok); font-size: 14px; }
+.srv-status.err { color: var(--err); }
+
+/* ---------- layout ---------- */
+#main { display: flex; flex: 1; min-height: 0; }
+
+/* ---------- sidebar ---------- */
+#sidebar {
+  width: 260px; min-width: 180px; max-width: 480px;
+  display: flex; background: var(--bg-alt); border-right: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.side-tabs {
+  display: flex; flex-direction: column; width: 40px;
+  background: var(--bg-deep); border-right: 1px solid var(--border);
+}
+.side-tab {
+  width: 40px; height: 40px; font-size: 17px; line-height: 40px;
+  background: none; border: none; color: var(--fg-dim); cursor: pointer;
+  border-left: 2px solid transparent;
+}
+.side-tab:hover { color: var(--fg); }
+.side-tab.active { color: var(--fg); border-left-color: var(--accent-hover); }
+.side-panes { flex: 1; min-width: 0; display: flex; }
+.side-pane { display: none; flex: 1; min-width: 0; flex-direction: column; }
+.side-pane.active { display: flex; }
+.pane-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 10px; font-size: 11px; text-transform: uppercase;
+  letter-spacing: .5px; color: var(--fg-dim); flex-shrink: 0;
+}
+.pane-actions { display: flex; gap: 2px; }
+.icon-btn {
+  background: none; border: none; color: var(--fg-dim); cursor: pointer;
+  font-size: 12px; padding: 2px 4px; border-radius: 3px;
+}
+.icon-btn:hover { color: var(--fg); background: #3a3d41; }
+
+/* file tree */
+.file-tree { flex: 1; overflow: auto; padding-bottom: 20px; user-select: none; }
+.tree-node { }
+.tree-row {
+  display: flex; align-items: center; gap: 4px;
+  padding: 2px 8px; cursor: pointer; white-space: nowrap;
+  font-size: 12.5px; height: 22px;
+}
+.tree-row:hover { background: #2a2d2e; }
+.tree-row.active { background: #37373d; }
+.tree-row .twisty { width: 12px; text-align: center; font-size: 9px; color: var(--fg-dim); flex-shrink: 0; }
+.tree-row .icon { flex-shrink: 0; font-size: 12px; }
+.tree-row .name { overflow: hidden; text-overflow: ellipsis; }
+.tree-row.drop-target { outline: 1px dashed var(--accent-hover); outline-offset: -1px; }
+.tree-children { }
+.tree-children.collapsed { display: none; }
+.tree-row .row-actions { margin-left: auto; display: none; gap: 2px; }
+.tree-row:hover .row-actions { display: flex; }
+
+/* search pane */
+.search-form { padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.search-form input[type=text] {
+  width: 100%; background: var(--bg-deep); border: 1px solid var(--border);
+  color: var(--fg); padding: 4px 8px; border-radius: 2px; font-size: 12px;
+}
+.search-opts { display: flex; gap: 14px; font-size: 11.5px; color: var(--fg-dim); }
+.search-opts label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.search-results { flex: 1; overflow: auto; padding: 4px 0; }
+.sr-file { padding: 3px 10px; color: var(--fg); font-size: 12px; cursor: default; }
+.sr-file b { color: var(--accent-hover); }
+.sr-item {
+  display: flex; gap: 6px; padding: 2px 10px 2px 22px; cursor: pointer;
+  font-family: Consolas, monospace; font-size: 11.5px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.sr-item:hover { background: #2a2d2e; }
+.sr-item .ln { color: var(--fg-dim); flex-shrink: 0; min-width: 28px; text-align: right; }
+.sr-item mark { background: #5a3d12; color: #ffe9c2; border-radius: 1px; }
+
+/* outline */
+.outline { flex: 1; overflow: auto; padding: 4px 0; }
+.ol-item {
+  padding: 2px 12px; cursor: pointer; font-size: 12px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px;
+}
+.ol-item:hover { background: #2a2d2e; }
+.ol-item .kind { color: var(--fg-dim); font-size: 10px; width: 34px; flex-shrink: 0; }
+.ol-empty { padding: 12px; color: var(--fg-dim); font-size: 12px; }
+
+/* ---------- splitter ---------- */
+#splitter {
+  width: 4px; cursor: col-resize; background: var(--bg); flex-shrink: 0;
+}
+#splitter:hover { background: var(--accent); }
+
+/* ---------- editor area ---------- */
+#editorArea { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#tabbar {
+  height: 35px; background: var(--bg-deep); border-bottom: 1px solid var(--border);
+  display: flex; align-items: stretch; flex-shrink: 0; overflow: hidden;
+}
+#tabs { display: flex; overflow-x: auto; scrollbar-width: none; }
+#tabs::-webkit-scrollbar { display: none; }
+.tab {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 10px; cursor: pointer; white-space: nowrap;
+  border-right: 1px solid var(--border); color: var(--fg-dim);
+  font-size: 12.5px; max-width: 220px; flex-shrink: 0;
+  background: transparent; border-top: 1px solid transparent;
+}
+.tab.active { background: var(--bg); color: var(--fg); border-top-color: var(--accent-hover); }
+.tab .t-icon { font-size: 12px; }
+.tab .t-name { overflow: hidden; text-overflow: ellipsis; }
+.tab.dirty .t-name { color: var(--dirty); }
+.tab .t-close {
+  border: none; background: none; color: var(--fg-dim); cursor: pointer;
+  font-size: 13px; width: 18px; height: 18px; line-height: 16px; border-radius: 3px;
+  visibility: hidden;
+}
+.tab:hover .t-close, .tab.active .t-close { visibility: visible; }
+.tab .t-close:hover { background: #45494e; color: var(--fg); }
+
+#editorHost { position: relative; flex: 1; min-height: 0; }
+#editor { position: absolute; inset: 0; }
+.welcome {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px;
+  background: var(--bg); z-index: 5;
+}
+.welcome h1 { font-weight: 300; font-size: 30px; color: #e7e7e7; }
+.welcome p { color: var(--fg-dim); }
+.welcome ul { list-style: none; color: var(--fg-dim); font-size: 12.5px; margin-top: 8px; }
+.welcome li { padding: 3px 0; }
+.welcome kbd {
+  background: #333; border: 1px solid #555; border-radius: 3px;
+  padding: 1px 5px; font-family: Consolas, monospace; font-size: 11px;
+}
+
+/* ---------- problems panel ---------- */
+#problemsPanel {
+  border-top: 1px solid var(--border); background: var(--bg-alt);
+  flex-shrink: 0; display: flex; flex-direction: column;
+  height: 180px; transition: height .12s ease-out;
+}
+#problemsPanel.collapsed { height: 26px; }
+.problems-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 12px; cursor: pointer; font-size: 11px;
+  text-transform: uppercase; letter-spacing: .5px; color: var(--fg-dim);
+  flex-shrink: 0; user-select: none;
+}
+#problemsPanel.collapsed .chevron { transform: rotate(180deg); }
+.problems-list { flex: 1; overflow: auto; padding: 2px 0; }
+.pb-item {
+  display: flex; gap: 8px; padding: 2px 14px; cursor: pointer;
+  font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pb-item:hover { background: #2a2d2e; }
+.pb-item .sev { flex-shrink: 0; }
+.pb-item .src { color: var(--fg-dim); flex-shrink: 0; }
+
+/* ---------- status bar ---------- */
+#statusbar {
+  height: 22px; background: var(--accent); color: #fff;
+  display: flex; align-items: center; gap: 16px; padding: 0 12px;
+  font-size: 11.5px; flex-shrink: 0;
+}
+#statusbar .spacer { flex: 1; }
+
+/* ---------- quick open ---------- */
+#quickOpen {
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+  width: 520px; max-width: 80vw; z-index: 100;
+  background: var(--bg-alt); border: 1px solid #45494e; border-radius: 6px;
+  box-shadow: 0 8px 30px rgba(0,0,0,.55); overflow: hidden;
+}
+#qoInput {
+  width: 100%; background: var(--bg-deep); border: none; outline: none;
+  color: var(--fg); padding: 9px 12px; font-size: 14px;
+}
+#qoList { max-height: 320px; overflow: auto; padding: 4px 0; }
+.qo-item {
+  padding: 4px 14px; cursor: pointer; font-size: 12.5px;
+  display: flex; gap: 8px; align-items: baseline;
+}
+.qo-item.sel, .qo-item:hover { background: #04395e; }
+.qo-item .qo-name { }
+.qo-item .qo-dir { color: var(--fg-dim); font-size: 11px; margin-left: auto; }
+.qo-empty { padding: 10px 14px; color: var(--fg-dim); font-size: 12px; }
+
+/* ---------- context menu ---------- */
+#ctxMenu {
+  position: fixed; z-index: 200; min-width: 160px;
+  background: var(--bg-alt); border: 1px solid #45494e; border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.5); padding: 4px 0; font-size: 12.5px;
+}
+.ctx-item { padding: 5px 16px; cursor: pointer; }
+.ctx-item:hover { background: #04395e; }
+.ctx-item.danger { color: var(--err); }
+.ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+/* toast */
+#toast {
+  position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%) translateY(16px);
+  background: #333; color: #eee; border: 1px solid #555; border-radius: 4px;
+  padding: 8px 18px; font-size: 13px; z-index: 300;
+  opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s;
+  max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #424242; border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: #4f4f4f; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* input dialog (replaces window.prompt, disabled in Electron) */
+#dlgOverlay {
+  position: fixed; inset: 0; z-index: 250;
+  background: rgba(0,0,0,.45); display: flex;
+  align-items: flex-start; justify-content: center;
+}
+#dlgOverlay.hidden { display: none !important; }
+#dlgBox {
+  margin-top: 12vh; width: 420px; max-width: 86vw;
+  background: var(--bg-alt); border: 1px solid #45494e; border-radius: 6px;
+  box-shadow: 0 10px 36px rgba(0,0,0,.55); padding: 14px 16px;
+}
+#dlgTitle { font-size: 13px; color: var(--fg); margin-bottom: 10px; }
+#dlgInput {
+  width: 100%; background: var(--bg-deep); border: 1px solid var(--border);
+  color: var(--fg); padding: 6px 9px; border-radius: 3px; font-size: 13px; outline: none;
+}
+#dlgInput:focus { border-color: var(--accent-hover); }
+#dlgBtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+#boot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: 14px; background: #1e1e1e; color: #cccccc; z-index: 100; }
+#boot .t { font-size: 15px; }
+#boot .bar { width: 320px; height: 6px; background: #333; border-radius: 3px; overflow: hidden; }
+#boot .bar > i { display: block; height: 100%; width: 2%; background: #1177bb; transition: width .2s; }
+#boot .st { font-size: 12px; color: #8a99b8; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="titlebar">
+    <div class="tb-left">
+      <span class="logo">⌘</span>
+      <span class="title">Code Editor</span>
+      <span class="root-path" id="rootPath" title="">…</span>
+    </div>
+    <div class="tb-right">
+      <button id="btnSave" class="btn primary" title="保存当前文件 (Ctrl+S)">保存</button>
+      <button id="btnSaveAll" class="btn" title="保存全部脏文件">全部保存</button>
+      <span id="srvStatus" class="srv-status">●</span>
+    </div>
+  </header>
+  <div id="main">
+    <aside id="sidebar">
+      <div class="side-tabs">
+        <button class="side-tab active" data-pane="explorer" title="资源管理器">🗂</button>
+        <button class="side-tab" data-pane="search" title="全局搜索 (Ctrl+Shift+F)">🔍</button>
+        <button class="side-tab" data-pane="outline" title="大纲">📋</button>
+      </div>
+      <div class="side-panes">
+        <div class="side-pane active" id="pane-explorer">
+          <div class="pane-header">
+            <span>资源管理器</span>
+            <span class="pane-actions">
+              <button id="btnNewFile" class="icon-btn" title="新建文件">＋📄</button>
+              <button id="btnNewFolder" class="icon-btn" title="新建文件夹">＋📁</button>
+              <button id="btnRefresh" class="icon-btn" title="刷新">⟳</button>
+            </span>
+          </div>
+          <div id="fileTree" class="file-tree" role="tree"></div>
+        </div>
+        <div class="side-pane" id="pane-search">
+          <div class="pane-header"><span>全局搜索</span></div>
+          <div class="search-form">
+            <input id="searchQuery" type="text" placeholder="搜索内容…">
+            <div class="search-opts">
+              <label><input type="checkbox" id="searchCase"> 区分大小写</label>
+              <label><input type="checkbox" id="searchRegex"> .* 正则</label>
+            </div>
+            <input id="searchInclude" type="text" placeholder="文件过滤,如 *.py,*.md">
+            <button id="btnSearch" class="btn primary wide">搜索</button>
+          </div>
+          <div id="searchResults" class="search-results"></div>
+        </div>
+        <div class="side-pane" id="pane-outline">
+          <div class="pane-header"><span>大纲</span></div>
+          <div id="outline" class="outline"></div>
+        </div>
+      </div>
+    </aside>
+    <div id="splitter"></div>
+    <section id="editorArea">
+      <div id="tabbar"><div id="tabs"></div></div>
+      <div id="editorHost">
+        <div id="editor"></div>
+        <div id="welcome" class="welcome">
+          <h1>Code Editor</h1>
+          <p>VS Code 内核 · ZCode 面板版</p>
+          <ul>
+            <li>左侧打开文件,或按 <kbd>Ctrl</kbd>+<kbd>P</kbd> 快速打开</li>
+            <li><kbd>Ctrl</kbd>+<kbd>S</kbd> 保存 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> 全局搜索</li>
+            <li>文件读写经 ZCode 工具完成,仅限当前工作区</li>
+          </ul>
+        </div>
+      </div>
+      <div id="problemsPanel" class="collapsed">
+        <div class="problems-header" id="problemsToggle">
+          <span id="problemsCount">问题: 0</span>
+          <span class="chevron">▾</span>
+        </div>
+        <div id="problemsList" class="problems-list"></div>
+      </div>
+      <footer id="statusbar">
+        <span id="stCursor">行 1, 列 1</span>
+        <span id="stLang"></span>
+        <span id="stEnc"></span>
+        <span id="stDirty"></span>
+        <span class="spacer"></span>
+        <span id="stRoot" class="dim"></span>
+      </footer>
+    </section>
+  </div>
+</div>
+<div id="quickOpen" class="hidden">
+  <input id="qoInput" type="text" placeholder="输入文件名…">
+  <div id="qoList"></div>
+</div>
+<div id="ctxMenu" class="hidden"></div>
+<div id="boot">
+  <div class="t">Code Editor</div>
+  <div class="bar"><i id="boot-bar"></i></div>
+  <div class="st" id="boot-status">连接服务…</div>
+</div>
+<script>
+/* monaco-panel boot: pull manifest + chunks via fs_assetChunk tool calls,
+ * build blob URLs, then start the AMD loader against them. */
+window.addEventListener("error", function (ev) {
+  var st = document.getElementById("boot-status");
+  if (st && ev && ev.message) st.textContent = "启动错误: " + ev.message;
+});
+window.addEventListener("unhandledrejection", function (ev) {
+  var st = document.getElementById("boot-status");
+  var r = ev && ev.reason;
+  if (st && r) st.textContent = "启动失败: " + (r.message || r);
+});
+(function () {
+  "use strict";
+  var MIME = { ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+               ".ttf": "font/ttf", ".svg": "image/svg+xml", ".html": "text/html" };
+  var blobs = new Map();   // vpath -> objectURL
+  var ASSET_RX = new RegExp("(?:^|/)assets/(vs|web)/[^?#s]+");
+  window.ASSET_RX = ASSET_RX;
+  function stripJsSuffix(s) {
+    return s.length > 3 && s.slice(-3) === ".js" ? s.slice(0, -3) : s;
+  }
+  window.stripJsSuffix = stripJsSuffix;
+  window.__MCP_ASSETS_READY = null; // promise
+  var path = { ext: function (p) { var i = p.lastIndexOf("."); return i < 0 ? "" : p.slice(i); },
+              extname: function (p) { return path.ext(p); } };
+  window.__assetUrl = function (vpath) { return blobs.get(vpath) || null; };
+
+  function b64ToBytes(b64) {
+    var bin = atob(b64), n = bin.length, bytes = new Uint8Array(n);
+    for (var i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function callTool(tool, args) {
+    return new Promise(function (resolve, reject) {
+      var id = 900000 + Math.floor(Math.random() * 100000);
+      function onMsg(ev) {
+        var msg = ev.data;
+        if (!msg || msg.jsonrpc !== "2.0" || msg.id !== id) return;
+        window.removeEventListener("message", onMsg);
+        if (msg.error) reject(new Error(msg.error.message || "tool call failed"));
+        else resolve(msg.result);
+      }
+      window.addEventListener("message", onMsg);
+      window.parent.postMessage({ jsonrpc: "2.0", id: id, method: "tools/call",
+        params: { name: tool, arguments: args } }, "*");
+      setTimeout(function () {
+        window.removeEventListener("message", onMsg);
+        reject(new Error("asset chunk timeout"));
+      }, 60000);
+    });
+  }
+
+  function unwrap(res) {
+    if (res && res.isError) {
+      var txt = res.content && res.content[0] && res.content[0].text;
+      throw new Error(txt || "tool error");
+    }
+    return res && res.structuredContent !== undefined ? res.structuredContent : res;
+  }
+
+  var RETRY = [400, 800, 1600, 3000, 4000, 5000, 5000, 5000, 8000, 8000, 8000, 8000, 8000, 8000, 8000];
+  async function callWithRetry(tool, args) {
+    var last = null;
+    for (var i = 0; i < RETRY.length; i++) {
+      try { return await callTool(tool, args); }
+      catch (e) {
+        last = e;
+        var msg = (e && e.message) || "";
+        var transient = /abort|unavailable|timeout|closed|failed/i.test(msg) || (e && e.name === "AbortError");
+        if (!transient || i === RETRY.length - 1) throw e;
+        await new Promise(function (r) { setTimeout(r, RETRY[i]); });
+      }
+    }
+    throw last;
+  }
+
+  function progress(pct, text) {
+    var el = document.getElementById("boot-status");
+    if (el) el.textContent = text;
+    var bar = document.getElementById("boot-bar");
+    if (bar) bar.style.width = pct + "%";
+  }
+
+  window.__MCP_ASSETS_READY = (async function () {
+    // 1) manifest (small): file list with chunk counts
+    var man = unwrap(await callWithRetry("fs_assetManifest", {})).files;
+    var names = Object.keys(man);
+    var tasks = [];
+    names.forEach(function (n) {
+      for (var c = 0; c < man[n].chunks; c++) tasks.push({ path: n, index: c });
+    });
+    var totalChunks = tasks.length;
+    var done = 0;
+
+    // 2) fetch chunks with bounded parallelism (4 in flight, each retryable)
+    var chunkBytes = new Map(); // taskKey -> Uint8Array
+    var CONCURRENCY = 4;
+    var nextTask = 0;
+    async function worker() {
+      while (nextTask < tasks.length) {
+        var t = tasks[nextTask++];
+        var r = unwrap(await callWithRetry("fs_assetChunk", { path: t.path, index: t.index }));
+        chunkBytes.set(t.path + "#" + t.index, b64ToBytes(r.data));
+        done++;
+        if (done % 4 === 0 || done === totalChunks) {
+          progress(Math.round(done / totalChunks * 100), "加载编辑器内核 " + done + "/" + totalChunks + " 块");
+        }
+      }
+    }
+    var workers = [];
+    for (var w = 0; w < CONCURRENCY; w++) workers.push(worker());
+    await Promise.all(workers);
+
+    // 3) assemble per-file blobs
+    var bufs = new Map();
+    for (var fi = 0; fi < names.length; fi++) {
+      var vpath = names[fi];
+      var rec = man[vpath];
+      var parts = new Array(rec.chunks);
+      for (var c = 0; c < rec.chunks; c++) parts[c] = chunkBytes.get(vpath + "#" + c);
+      var total = parts.reduce(function (n, p) { return n + p.length; }, 0);
+      var bytes = new Uint8Array(total);
+      var off = 0;
+      for (var pi = 0; pi < parts.length; pi++) { bytes.set(parts[pi], off); off += parts[pi].length; }
+      var blob = new Blob([bytes], { type: MIME[path.ext(vpath)] || "application/octet-stream" });
+      blobs.set(vpath, URL.createObjectURL(blob));
+      bufs.set(vpath, bytes);
+    }
+    progress(100, "启动编辑器…");
+
+    // 3) fetch/XHR hooks so monaco's internal loads hit blob URLs
+    var pathUtils = { extname: function (p) { var i = p.lastIndexOf("."); return i < 0 ? "" : p.slice(i); } };
+    var origFetch = window.fetch && window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      try {
+        var url = typeof input === "string" ? input : (input && input.url) || "";
+        var m = ASSET_RX.exec(url);
+        if (m) {
+          var v = url.slice(url.indexOf("/assets/") + "/assets/".length).split("?")[0];
+          var u = blobs.get(v);
+          if (u) return origFetch(u, init);
+        }
+        if (url.indexOf("ui://") === 0) {
+          var v2 = url.slice("ui://monaco-code-panel/".length).split("?")[0];
+          var u2 = blobs.get(v2);
+          if (u2) return origFetch(u2, init);
+        }
+      } catch (e) { /* fall through */ }
+      return origFetch ? origFetch(input, init) : Promise.reject(new Error("no fetch"));
+    };
+    var OrigXHR = window.XMLHttpRequest;
+    function XHRHook() {
+      var xhr = new OrigXHR();
+      var origOpen = xhr.open;
+      xhr.open = function (method, url) {
+        var args = [].slice.call(arguments);
+        try {
+          var m = ASSET_RX.exec(String(url));
+          if (m) {
+            var v = String(url).slice(String(url).indexOf("/assets/") + "/assets/".length).split("?")[0];
+            var u = blobs.get(v);
+            if (u) args[1] = u;
+          }
+        } catch (e) {}
+        return origOpen.apply(xhr, args);
+      };
+      return xhr;
+    }
+    XHRHook.prototype = OrigXHR.prototype;
+    ["UNSENT","OPENED","HEADERS_RECEIVED","LOADING","DONE"].forEach(function (k) {
+      try { XHRHook[k] = OrigXHR[k]; } catch (e) {}
+    });
+    window.XMLHttpRequest = XHRHook;
+    // decode every asset to TEXT as well — CSP forbids blob: scripts, so the
+    // AMD loader chain must run from strings via new Function (unsafe-inline)
+    var texts = new Map();
+    var decoder = new TextDecoder("utf-8");
+    for (var tk = 0; tk < names.length; tk++) {
+      var vp2 = names[tk];
+      texts.set(vp2, decoder.decode(bufs.get(vp2)));
+    }
+    window.__MCP_BUF = bufs;
+    window.__MCP_TEXT = texts;
+
+    // 4) AMD loader loads modules via <script src>/<link href> elements —
+    //    rewrite those to our blob URLs (fetch/XHR hooks can't see them)
+    var origCreate = document.createElement.bind(document);
+    document.createElement = function (tag, opts) {
+      var el = origCreate(tag, opts);
+      try {
+        var t = String(tag).toLowerCase();
+        var prop = t === "script" ? "src" : (t === "link" ? "href" : null);
+        if (prop) {
+          var desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), prop);
+          if (desc && desc.set) {
+            Object.defineProperty(el, prop, {
+              set: function (v) {
+                try {
+                  var m = ASSET_RX.exec(String(v));
+                  if (m) {
+                    var vp = String(v).slice(String(v).indexOf("/assets/") + "/assets/".length).split("?")[0];
+                    var u = blobs.get(vp);
+                    if (u) v = u;
+                  }
+                } catch (e) {}
+                desc.set.call(el, v);
+              },
+              get: function () { return desc.get.call(el); },
+              configurable: true,
+              enumerable: true,
+            });
+          }
+        }
+      } catch (e) { /* leave element untouched */ }
+      return el;
+    };
+    // also cover setAttribute('src'/'href')
+    var origSetAttr = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      try {
+        var n = String(name).toLowerCase();
+        if (n === "src" || n === "href") {
+          var m = ASSET_RX.exec(String(value));
+          if (m) {
+            var vp = String(value).slice(String(value).indexOf("/assets/") + "/assets/".length).split("?")[0];
+            var u = blobs.get(vp);
+            if (u) value = u;
+          }
+        }
+      } catch (e) {}
+      return origSetAttr.call(this, name, value);
+    };
+  })();
+
+})();
+</script>
+<script>
+/* After assets are ready: eval loader.js into the page (it is a virtual asset,
+ * not a network file), point AMD at blob URLs, disable the optional language
+ * workers we stripped (monaco degrades to inline tokenization), then boot the
+ * editor. */
+window.__MCP_ASSETS_READY.then(function () {
+  function st(t) { var el = document.getElementById("boot-status"); if (el) el.textContent = t; }
+
+  /* real worker */
+  window.MonacoEnvironment = {
+    getWorkerUrl: function () {
+      return URL.createObjectURL(new Blob(
+        [window.__MCP_TEXT.get("vs/base/worker/workerMain.js")],
+        { type: "text/javascript" }));
+    },
+  };
+
+  /* loader.js boots from its blob; then:
+   *  - register vs/css + vs/nls AMD plugins with in-memory implementations
+   *  - patch loader scriptLoader.load to serve ANY requested module from our
+   *    in-memory blob map (single chokepoint - no element interception)
+   *  - require editor.main: deps resolve via plugins + redirected blobs */
+  var s = document.createElement("script");
+  s.src = window.__assetUrl("vs/loader.js");
+  s.onload = function () {
+    st("loader loaded, wiring plugins...");
+    window.require.config({ paths: { vs: "assets/vs" } });
+
+    // real CSS styling
+    window.__MCP_TEXT.forEach(function (txt, id) {
+      if (id.slice(-4) === ".css") {
+        var se = document.createElement("style");
+        se.textContent = txt;
+        document.head.appendChild(se);
+      }
+    });
+
+    // AMD plugin: vs/css - content already applied; resolve instantly
+    window.define("vs/css", [], function () {
+      return { load: function (name, req, onLoad, onError) { onLoad({}); } };
+    });
+    // AMD plugin: vs/nls - localization. The loader injects this object into
+    // modules that call nls.localize(...); provide a working no-op surface.
+    window.define("vs/nls", [], function () {
+      var table = {};
+      function localize(key, message) {
+        for (var i = 1; i < arguments.length; i++) {
+          message = message.split("{" + (i - 1) + "}").join(String(arguments[i]));
+        }
+        return message;
+      }
+      localize.pick = function (data) { return data && data["zh-cn"] ? data["zh-cn"] : (data && data.en) || ""; };
+      function localize2(idx, fallback) {
+        return { value: fallback || "", original: fallback || "", localized: fallback || "" };
+      }
+      var exportsSurface = {
+        load: function (name, req, onLoad, onError) {
+          req(["vs/nls/messages.zh-cn"], function (t) {
+            table = t && t.contents ? t.contents : (t || {});
+            onLoad(exportsSurface);
+          }, function () { onLoad(exportsSurface); });
+        },
+        localize: localize,
+        localize2: localize2,
+        getNLSLanguage: function () { return "zh-cn"; },
+        getNLSMessages: function () { return table && table.messages ? table.messages : []; },
+        create: function (suffix, defaults) {
+          return {
+            localize: localize,
+            localize2: localize2,
+            getIndexedLocalization: function () { return this; },
+            getIndex: function () { return 0; },
+          };
+        },
+        getDefaultLocalization: function () { return table; },
+      };
+      return exportsSurface;
+    });
+
+    // redirect every module script the loader wants to our blob map.
+    // The scriptLoader may nest differently across loader versions; find the
+    // object whose prototype owns load (defensive), patch it there.
+    var mm = window.require.moduleManager;
+    var target = null;
+    var cands = [mm._scriptLoader, mm._scriptLoader && mm._scriptLoader._scriptLoader];
+    for (var ci = 0; ci < cands.length && !target; ci++) {
+      var c = cands[ci];
+      if (!c) continue;
+      var p = c;
+      var hops = 0;
+      while (p && hops < 4) {
+        if (typeof p.load === "function") { target = p; break; }
+        p = Object.getPrototypeOf(p);
+        hops++;
+      }
+    }
+    if (!target && typeof window.require.toUrl === "undefined") {
+      // last resort: watch first require error via loader's errorback is
+      // complex; surface clearly instead
+      st("编辑器加载器初始化失败,请重试或重启面板");
+    }
+    if (target) {
+      var origLoad = target.load;
+      target.load = function (script, callback, errorback) {
+        try {
+          var srcStr = String(script.src || "");
+          var i = srcStr.indexOf("/assets/");
+          if (i >= 0) {
+            var vp = srcStr.slice(i + "/assets/".length).split("?")[0];
+            var u = window.__assetUrl(vp);
+            if (u) script.src = u;
+          }
+        } catch (e) {}
+        return origLoad.call(this, script, callback, errorback);
+      };
+    }
+
+    st("modules ready, starting editor...");
+    window.require(["vs/editor/editor.main"], function (m) {
+      window.monaco = m; // module exports ARE the monaco namespace in AMD world
+      var b = document.getElementById("boot");
+      if (b) b.remove();
+      document.dispatchEvent(new Event("mcp-monaco-ready"));
+    }, function (err) {
+      st("editor load failed: " + ((err && err.message) || err));
+    });
+  };
+  s.onerror = function () { st("loader blob script failed"); };
+  document.head.appendChild(s);
+});
+</script>
+<script>/* Monaco panel bridge: MCP Apps protocol client (reverse-engineered from the
+ * official ZCode office panels; protocol version 2026-01-26).
+ *
+ * Responsibilities:
+ *  - JSON-RPC over window.parent postMessage ("*" target origin, like the SDK)
+ *  - ui/initialize handshake -> hostCapabilities / hostContext
+ *  - ui/notifications/initialized
+ *  - handle host->app requests: tools/list (panel tools) + tools/call
+ *  - surface state persistence via hostCapabilities.experimental["zcode/surface"].stateKey
+ *
+ * Exposed as window.McpPanel with .connect(), .hostContext, .onToolResult etc.
+ */
+"use strict";
+
+(function () {
+  const PROTOCOL_VERSION = "2026-01-26";
+  const PANEL_NAME = "monaco-code-panel";
+
+  /* ---------- tiny JSON-RPC peers ---------- */
+  let nextId = 1;
+  const pending = new Map(); // id -> {resolve, reject, timer}
+
+  function sendMessage(msg) {
+    window.parent.postMessage(msg, "*");
+  }
+
+  function request(method, params, timeoutMs = 30000) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error("panel request timeout: " + method));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      sendMessage({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+
+  function notify(method, params) {
+    sendMessage({ jsonrpc: "2.0", method, params });
+  }
+
+  /* host -> app requests */
+  const methodHandlers = new Map(); // method -> async (params, req) => result
+  const notificationHandlers = new Map();
+
+  window.addEventListener("message", (ev) => {
+    const msg = ev.data;
+    if (!msg || msg.jsonrpc !== "2.0") return;
+    if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined)) {
+      // response to one of our requests
+      const p = pending.get(msg.id);
+      if (!p) return;
+      pending.delete(msg.id);
+      clearTimeout(p.timer);
+      if (msg.error) p.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+      else p.resolve(msg.result);
+      return;
+    }
+    if (msg.method !== undefined && msg.id !== undefined) {
+      // host -> app request
+      const handler = methodHandlers.get(msg.method);
+      if (!handler) {
+        sendMessage({
+          jsonrpc: "2.0", id: msg.id,
+          error: { code: -32601, message: "method not found: " + msg.method },
+        });
+        return;
+      }
+      Promise.resolve()
+        .then(() => handler(msg.params || {}, msg))
+        .then((result) => sendMessage({ jsonrpc: "2.0", id: msg.id, result }))
+        .catch((err) => sendMessage({
+          jsonrpc: "2.0", id: msg.id,
+          error: { code: -32000, message: String(err && err.message || err) },
+        }));
+      return;
+    }
+    if (msg.method !== undefined) {
+      // notification
+      const handler = notificationHandlers.get(msg.method);
+      if (handler) handler(msg.params || {});
+    }
+  });
+
+  /* ---------- panel tools exposed to the host ---------- */
+  const panelTools = []; // {name, description, inputSchema, annotations?}
+
+  /* ---------- public API ---------- */
+  const McpPanel = {
+    hostCapabilities: null,
+    hostInfo: null,
+    hostContext: null,
+    connected: false,
+    toolResultListeners: [],   // fn(result, toolName)
+    contextListeners: [],
+
+    /** register a tool the HOST may call inside this panel */
+    registerTool(def, handler) {
+      panelTools.push(def);
+      methodHandlers.set("tools/call", async (params) => {
+        if (params && params.name === def.name) {
+          return await handler(params.arguments || {});
+        }
+        const other = panelTools.find((t) => t.name === params && params.name);
+        throw new Error("no such panel tool");
+      });
+      // route per-tool properly (multiple registerTool calls):
+      const routes = new Map();
+      routes.set(def.name, handler);
+      methodHandlers.set("tools/call", async (params) => {
+        const h = routes.get(params && params.name);
+        if (!h) return { isError: true, content: [{ type: "text", text: "no panel tool: " + (params && params.name) }] };
+        return await h(params.arguments || {});
+      });
+      McpPanel._routes = routes;
+    },
+
+    /** server tool result pushed by host after a tool with _meta.ui ran */
+    onToolResult(fn) { McpPanel.toolResultListeners.push(fn); },
+    onHostContext(fn) { McpPanel.contextListeners.push(fn); },
+
+    /** tell the model/user context: injects content into the conversation */
+    updateModelContext(content) {
+      return notify("ui/update-model-context", { content });
+    },
+
+    surfaceState() {
+      const exp = McpPanel.hostCapabilities && McpPanel.hostCapabilities.experimental;
+      const surf = exp && exp["zcode/surface"];
+      return surf || null;
+    },
+
+    readSurfaceState() {
+      const surf = McpPanel.surfaceState();
+      if (!surf || !surf.stateKey) return {};
+      try { return JSON.parse(localStorage.getItem(surf.stateKey) || "{}"); }
+      catch (e) { return {}; }
+    },
+
+    writeSurfaceState(obj) {
+      const surf = McpPanel.surfaceState();
+      if (!surf || !surf.stateKey) return;
+      try { localStorage.setItem(surf.stateKey, JSON.stringify(obj)); } catch (e) { /* quota */ }
+    },
+
+    async connect() {
+      const result = await request("ui/initialize", {
+        appInfo: { name: PANEL_NAME, version: window.MCP_PANEL_VERSION || "0.1.0" },
+        appCapabilities: {},
+        availableDisplayModes: ["inline", "fullscreen"],
+        protocolVersion: PROTOCOL_VERSION,
+      });
+      McpPanel.hostCapabilities = result && result.hostCapabilities;
+      McpPanel.hostInfo = result && result.hostInfo;
+      McpPanel.hostContext = result && result.hostContext;
+      notify("ui/notifications/initialized", {});
+      McpPanel.connected = true;
+      return result;
+    },
+  };
+
+  /* host pushes tool results for ui-attached tools as notifications */
+  notificationHandlers.set("ui/notifications/tool-result", (params) => {
+    for (const fn of McpPanel.toolResultListeners) {
+      try { fn(params, null); } catch (e) { console.error("toolresult listener failed", e); }
+    }
+  });
+  notificationHandlers.set("ui/notifications/tool-input", (params) => { /* ignored */ });
+  notificationHandlers.set("ui/notifications/host-context-changed", (params) => {
+    McpPanel.hostContext = Object.assign({}, McpPanel.hostContext, params);
+    for (const fn of McpPanel.contextListeners) {
+      try { fn(params); } catch (e) { /* ignore */ }
+    }
+  });
+
+  /* tools/list request from host */
+  methodHandlers.set("tools/list", async () => ({ tools: panelTools }));
+
+  window.McpPanel = McpPanel;
+})();
+</script>
+<script>/* Panel glue: replaces the web version's HTTP api() with MCP tools/call over
+ * the panel bridge, plus startup logic (connect -> workspace root -> tree).
+ * app.js provides the UI logic and calls api(action, payload). */
+"use strict";
+
+(function () {
+  let seq = 1;
+  const pendingCalls = new Map(); // id -> {resolve, reject, timer}
+
+  window.addEventListener("message", (ev) => {
+    const msg = ev.data;
+    if (!msg || msg.jsonrpc !== "2.0" || msg.id === undefined) return;
+    const p = pendingCalls.get(msg.id);
+    if (!p) return;
+    pendingCalls.delete(msg.id);
+    clearTimeout(p.timer);
+    if (msg.error) p.reject(new Error(msg.error.message || "tool call failed"));
+    else p.resolve(msg.result);
+  });
+
+  function callTool(tool, args, timeoutMs = 60000) {
+    const id = 50000 + (seq++);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingCalls.delete(id);
+        reject(new Error("工具调用超时: " + tool));
+      }, timeoutMs);
+      pendingCalls.set(id, { resolve, reject, timer });
+      window.parent.postMessage({
+        jsonrpc: "2.0", id,
+        method: "tools/call",
+        params: { name: tool, arguments: args },
+      }, "*");
+    });
+  }
+
+  function unwrap(res) {
+    if (res && res.isError) {
+      const txt = res.content && res.content[0] && res.content[0].text;
+      throw new Error(txt || "工具执行失败");
+    }
+    return res && res.structuredContent !== undefined ? res.structuredContent : res;
+  }
+
+  /* The host connects plugin MCP servers lazily, and for dev-market plugins it
+   * forces "session" isolation (official-market only honors workspace) — so
+   * instances get recycled when scopes change. Both surface as transient
+   * errors: "connection unavailable" (not connected yet) and AbortError
+   * (instance recycled mid-call). Retry through both with backoff. */
+  const CONNECT_ERR = /connection is unavailable|connection is no longer|not configured|MCP is disabled|abort/i;
+  const RETRY_MS = [500, 1000, 2000, 3000, 4000, 5000, 5000, 5000, 5000, 5000, 8000, 8000, 8000, 8000, 8000];
+  let connectBanner = null;
+
+  function showConnectBanner(text, spinning) {
+    if (!connectBanner) {
+      connectBanner = document.createElement("div");
+      connectBanner.id = "connect-banner";
+      connectBanner.style.cssText =
+        "position:fixed;top:40px;left:50%;transform:translateX(-50%);z-index:400;" +
+        "background:#24314a;color:#cfe1ff;border:1px solid #3d5a8a;border-radius:4px;" +
+        "padding:6px 16px;font-size:12.5px;box-shadow:0 4px 14px rgba(0,0,0,.4);";
+      document.body.appendChild(connectBanner);
+    }
+    connectBanner.textContent = text;
+  }
+
+  function hideConnectBanner() {
+    if (connectBanner) { connectBanner.remove(); connectBanner = null; }
+  }
+
+  async function callToolWithConnectRetry(tool, args) {
+    for (let attempt = 0; attempt < RETRY_MS.length; attempt++) {
+      try {
+        const r = await callTool(tool, args);
+        hideConnectBanner();
+        if (window.__onReconnected && attempt > 0) { try { window.__onReconnected(); } catch (e) { /* ui */ } }
+        return r;
+      } catch (err) {
+        const msg = (err && err.message) || "";
+        const aborted = (err && err.name === "AbortError") || /abort/i.test(msg);
+        if ((!CONNECT_ERR.test(msg) && !aborted) || attempt === RETRY_MS.length - 1) {
+          hideConnectBanner();
+          throw err;
+        }
+        showConnectBanner(aborted
+          ? "服务实例切换中,正在重试…(第 " + (attempt + 1) + " 次)"
+          : "正在连接代码编辑器服务…(第 " + (attempt + 1) + " 次)", true);
+        await new Promise((r) => setTimeout(r, RETRY_MS[attempt]));
+      }
+    }
+    throw new Error("unreachable");
+  }
+
+  /* Same shape as the web version's api(action, payload) — app.js unchanged. */
+  window.__PANEL_API__ = async function api(action, payload = {}) {
+    return unwrap(await callToolWithConnectRetry("fs_" + action, payload));
+  };
+
+  /* after a transient instance switch succeeded, reload the tree so the UI
+   * recovers by itself */
+  window.__onReconnected = async function () {
+    try { await refreshTree(); } catch (e) { /* next call retries anyway */ }
+  };
+
+  /* Startup: connect handshake, then let app.js init run. */
+  (async function boot() {
+    try {
+      await McpPanel.connect();
+      const ctx = McpPanel.hostContext || {};
+      // workspace root: prefer explicit context fields, then walk common shapes
+      const ws = (ctx.workspaceRoot || ctx.workspace ||
+        (ctx.hostContext && (ctx.hostContext.workspaceRoot || ctx.hostContext.workspace)) ||
+        (McpPanel.hostInfo && McpPanel.hostInfo.workspaceRoot) || "").replace(/\\/g, "/");
+      const el = document.getElementById("rootPath");
+      if (el && ws) { el.textContent = ws; el.title = ws; }
+      document.title = "Code Editor — " + (ws.split("/").pop() || "workspace");
+    } catch (e) {
+      const el = document.getElementById("rootPath");
+      if (el) el.textContent = "面板连接失败: " + e.message;
+    }
+  })();
+})();
+</script>
+<script>/* Monaco Code Editor front-end logic (plain JS, no build step).
+ * Panel build: api() is provided by panel-main.js (MCP tools/call bridge);
+ * the HTTP fetch version below is kept for standalone browser testing. */
+"use strict";
+
+/* ------------------------------------------------------------------ */
+/* API helper                                                          */
+/* ------------------------------------------------------------------ */
+async function api(action, payload = {}) {
+  if (window.__PANEL_API__) return window.__PANEL_API__(action, payload);
+  const res = await fetch("/api/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(Object.assign({ action }, payload)),
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* empty body */ }
+  if (!res.ok) {
+    const msg = (data && (data.message || data.error)) || ("HTTP " + res.status);
+    throw new Error(msg);
+  }
+  return data;
+}
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[c]));
+
+function toast(msg, ms = 3200) {
+  let el = $("#toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("show"), ms);
+}
+
+/* ------------------------------------------------------------------ */
+/* language detection (by extension)                                   */
+/* ------------------------------------------------------------------ */
+const LANG_BY_EXT = {
+  abap: "abap", afr: null, az: null,
+  bat: "bat", cmd: "bat",
+  bicep: "bicep",
+  c: "c", h: "c",
+  cpp: "cpp", cxx: "cpp", cc: "cpp", hpp: "cpp", hh: "cpp",
+  cs: "csharp", csx: "csharp",
+  css: "css", scss: "scss", less: "less",
+  dart: "dart",
+  dockerfile: "dockerfile",
+  go: "go",
+  graphql: "graphql", gql: "graphql",
+  groovy: "groovy",
+  hbs: "handlebars",
+  htm: "html", html: "html", xhtml: "html",
+  ini: "ini", cfg: "ini", conf: "ini", env: "ini", properties: "ini",
+  java: "java",
+  js: "javascript", mjs: "javascript", cjs: "javascript",
+  jsx: "javascript",
+  json: "json", jsonc: "json",
+  kt: "kotlin", kts: "kotlin",
+  less_: "less",
+  lua: "lua",
+  md: "markdown", markdown: "markdown", mdx: "markdown",
+  msql: "msdax", msdax: "msdax",
+  mysql: "mysql",
+  m: "objective-c",
+  mm: "objective-c",
+  pas: "pascal", pascal: "pascal",
+  pl: "perl", pm: "perl",
+  php: "php", phtml: "php",
+  ps1: "powershell", psm1: "powershell",
+  properties_: "ini",
+  proto: "proto",
+  psb: "powershell",
+  py: "python", pyi: "python", pyw: "python",
+  r: "r",
+  razor: "razor", cshtml: "razor",
+  rb: "ruby", ruby: "ruby", rake: "ruby", gemspec: "ruby",
+  rs: "rust",
+  sb: "redshift",
+  scala: "scala", sc: "scala",
+  scss_: "scss",
+  sh: "shell", bash: "shell", zsh: "shell",
+  sol: "sol",
+  sql: "sql",
+  st: "smallbasic",
+  sv: "verilog", svh: "verilog", v: "verilog",
+  swift: "swift",
+  tcl: "tcl",
+  ts: "typescript", tsx: "typescript", mts: "typescript", cts: "typescript",
+  twig: "twig",
+  txt: "plaintext", log: "plaintext", text: "plaintext",
+  vb: "vb",
+  vbs: "vb",
+  vue: "html",
+  wgsl: "wgsl",
+  xml: "xml", xsl: "xml", plist: "xml", csproj: "xml", axml: "xml",
+  yaml: "yaml", yml: "yaml",
+  csv: "plaintext", tsv: "plaintext",
+  toml: "ini",
+};
+
+const EXT_ICON = {
+  py: "🐍", js: "🟨", ts: "🔷", jsx: "⚛️", tsx: "⚛️", json: "📦",
+  md: "📝", html: "🌐", css: "🎨", scss: "🎨", less: "🎨",
+  java: "☕", go: "🐹", rs: "🦀", rb: "💎", php: "🐘", cs: "🟩",
+  sql: "🗄", yml: "⚙️", yaml: "⚙️", xml: "📰", sh: "🐚",
+  txt: "📄", log: "📄", csv: "📊", vue: "💚", c: "🔧", h: "🔧",
+  cpp: "🔧", hpp: "🔧", dart: "🎯", swift: "🕊", kt: "🟪",
+};
+const ICON_DIR = "📁", ICON_FILE = "📄";
+
+function extOf(path) {
+  const i = path.lastIndexOf(".");
+  return i >= 0 ? path.slice(i + 1).toLowerCase() : "";
+}
+function langOf(path) {
+  const ext = extOf(path);
+  if (ext === "dockerfile" || path.toLowerCase().endsWith("dockerfile")) return "dockerfile";
+  if (path.toLowerCase().endsWith("cmakelists.txt")) return "plaintext";
+  const lang = LANG_BY_EXT[ext];
+  return lang || "plaintext";
+}
+function iconOf(node) {
+  if (node.type === "dir") return ICON_DIR;
+  return EXT_ICON[extOf(node.path)] || ICON_FILE;
+}
+
+/* ------------------------------------------------------------------ */
+/* state                                                               */
+/* ------------------------------------------------------------------ */
+const state = {
+  root: "",
+  tree: null,
+  expanded: new Set(),
+  activePath: null,
+  tabs: new Map(),      // path -> {path, name, model, viewState, baseHash, dirty, encoding, lang}
+  order: [],            // tab order (paths)
+  quickOpenFiles: null, // cached path list
+  saveTimers: new Map(),
+};
+
+/* monaco bootstrap
+ * Panel build: the boot block already configures paths, registers plugins,
+ * and fires "mcp-monaco-ready" once editor.main is loaded AND window.monaco
+ * is exposed. Wait for that event (no competing require.config).
+ * Web build: fetch-based api() + script-tag loader as before. */
+if (window.__PANEL_API__) {
+  document.addEventListener("mcp-monaco-ready", () => {
+    monaco.editor.defineTheme("zcode-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [],
+      colors: { "editor.background": "#1e1e1e" },
+    });
+    monaco.editor.setTheme("zcode-dark");
+    window.editor = monaco.editor.create($("#editor"), {
+      model: null,
+      theme: "zcode-dark",
+      automaticLayout: true,
+      fontSize: 14,
+      fontLigatures: true,
+      minimap: { enabled: true, renderCharacters: false },
+      tabSize: 4,
+      insertSpaces: true,
+      detectIndentation: true,     // VS Code style: learn indent from file
+      autoIndent: "advanced",
+      formatOnPaste: true,
+      bracketPairColorization: { enabled: true },
+      guides: { bracketPairs: "active", indentation: true },
+      renderWhitespace: "selection",
+      smoothScrolling: true,
+      cursorBlinking: "smooth",
+      scrollBeyondLastLine: false,
+      stickyScroll: { enabled: true },
+    });
+    editor.onDidChangeCursorPosition((e) => {
+      $("#stCursor").textContent = "行 " + e.position.lineNumber + ", 列 " + e.position.column;
+    });
+    wireMonacoShortcuts();
+    initFirstLoad();
+  });
+} else {
+  require.config({ paths: { vs: "/static/vscode/vs" }});
+  require(["vs/editor/editor.main"], () => {
+    monaco.editor.defineTheme("zcode-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [],
+      colors: { "editor.background": "#1e1e1e" },
+    });
+    monaco.editor.setTheme("zcode-dark");
+    window.editor = monaco.editor.create($("#editor"), {
+      model: null,
+      theme: "zcode-dark",
+      automaticLayout: true,
+      fontSize: 14,
+      fontLigatures: true,
+      minimap: { enabled: true, renderCharacters: false },
+      tabSize: 4,
+      insertSpaces: true,
+      detectIndentation: true,     // VS Code style: learn indent from file
+      autoIndent: "advanced",
+      formatOnPaste: true,
+      bracketPairColorization: { enabled: true },
+      guides: { bracketPairs: "active", indentation: true },
+      renderWhitespace: "selection",
+      smoothScrolling: true,
+      cursorBlinking: "smooth",
+      scrollBeyondLastLine: false,
+      stickyScroll: { enabled: true },
+    });
+    editor.onDidChangeCursorPosition((e) => {
+      $("#stCursor").textContent = "行 " + e.position.lineNumber + ", 列 " + e.position.column;
+    });
+    wireMonacoShortcuts();
+    initFirstLoad();
+  });
+}
+
+async function initFirstLoad() {
+  try {
+    const h = await api("health");
+    state.root = h.root;
+    $("#rootPath").textContent = h.root;
+    $("#rootPath").title = h.root;
+    $("#stRoot").textContent = h.root;
+    await refreshTree();
+    setupQuickOpen();
+    handleOpenFragment();
+  } catch (e) {
+    $("#rootPath").textContent = "服务异常: " + e.message;
+  }
+}
+
+/* deep link: #open=path[:line[:col]] — reveal in tree, open, jump to position */
+async function handleOpenFragment() {
+  const raw = decodeURIComponent(location.hash.replace(/^#/, ""));
+  if (!raw.startsWith("open=")) return;
+  let rest = raw.slice(5);
+  let line = null, col = null;
+  const mm = /^(.*?):(\d+)(?::(\d+))?$/.exec(rest);
+  if (mm) { rest = mm[1]; line = parseInt(mm[2], 10); col = mm[3] ? parseInt(mm[3], 10) : null; }
+  const path = rest;
+  history.replaceState(null, "", location.pathname + location.search);
+  try {
+    await revealInTree(path);
+    await openFile(path);
+    if (line) {
+      const pos = { lineNumber: line, column: col || 1 };
+      editor.revealPositionInCenter(pos);
+      editor.setPosition(pos);
+    }
+    editor.focus();
+  } catch (e) {
+    toast("打开链接失败: " + e.message, 5000);
+  }
+}
+
+/* expand ancestor dirs so the file row is visible; toggleDir needs the row
+   element for DOM updates, so look it up fresh at every level */
+async function revealInTree(path) {
+  const dirs = path.split("/").slice(0, -1);
+  if (!dirs.length) return;
+  const rootRow = document.querySelector('.tree-row[data-path=""]');
+  if (rootRow && !state.expanded.has("")) await toggleDir("", rootRow);
+  for (let i = 0; i < dirs.length; i++) {
+    const dir = dirs.slice(0, i + 1).join("/");
+    const row = document.querySelector('.tree-row[data-path="' + CSS.escape(dir) + '"]');
+    if (!row) break;
+    if (!state.expanded.has(dir)) await toggleDir(dir, row);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* file tree                                                           */
+/* ------------------------------------------------------------------ */
+async function refreshTree() {
+  const data = await api("list", { depth: 2 });
+  state.tree = data.tree;
+  renderTree();
+}
+
+function renderTree() {
+  const host = $("#fileTree");
+  host.innerHTML = "";
+  if (!state.tree) return;
+  host.appendChild(renderDirNode(state.tree, 0));
+}
+
+function renderDirNode(node, depth) {
+  const wrap = document.createElement("div");
+  wrap.className = "tree-node";
+  wrap.appendChild(renderRow(node, depth, true));
+
+  const childrenWrap = document.createElement("div");
+  childrenWrap.className = "tree-children" + (state.expanded.has(node.path) ? "" : " collapsed");
+  childrenWrap.dataset.path = node.path;
+  wrap.appendChild(childrenWrap);
+
+  if (state.expanded.has(node.path)) {
+    loadChildrenInto(node.path, childrenWrap, depth + 1);
+  }
+  return wrap;
+}
+
+async function loadChildrenInto(path, container, depth) {
+  container.innerHTML = "";
+  try {
+    let children;
+    const cached = container._children;
+    if (cached) {
+      children = cached;
+    } else {
+      const data = await api("children", { path });
+      children = data.children;
+      container._children = children;
+    }
+    for (const child of children) {
+      container.appendChild(child.type === "dir" ? renderDirNode(child, depth) : renderRow(child, depth, false));
+    }
+  } catch (e) {
+    container.innerHTML = '<div class="ol-empty">加载失败: ' + esc(e.message) + "</div>";
+  }
+}
+
+function renderRow(node, depth, isDir) {
+  const row = document.createElement("div");
+  row.className = "tree-row" + (node.path === state.activePath ? " active" : "");
+  row.dataset.path = node.path;
+  row.dataset.type = node.type;
+  row.style.paddingLeft = (8 + depth * 14) + "px";
+  row.draggable = true;
+
+  const twisty = document.createElement("span");
+  twisty.className = "twisty";
+  twisty.textContent = isDir ? (state.expanded.has(node.path) ? "▾" : "▸") : "";
+  row.appendChild(twisty);
+
+  const icon = document.createElement("span");
+  icon.className = "icon";
+  icon.textContent = iconOf(node);
+  row.appendChild(icon);
+
+  const name = document.createElement("span");
+  name.className = "name";
+  name.textContent = node.name;
+  name.title = node.path;
+  row.appendChild(name);
+
+  const actions = document.createElement("span");
+  actions.className = "row-actions";
+  actions.innerHTML =
+    '<button class="icon-btn" data-act="rename" title="重命名 / 移动">✏️</button>' +
+    '<button class="icon-btn" data-act="delete" title="删除">🗑</button>';
+  row.appendChild(actions);
+
+  row.addEventListener("click", (ev) => {
+    if (ev.target.closest(".row-actions")) return;
+    if (isDir) toggleDir(node.path, row);
+    else openFile(node.path);
+  });
+  for (const btn of actions.querySelectorAll(".icon-btn")) {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const act = btn.dataset.act;
+      if (act === "rename") promptRename(node);
+      else if (act === "delete") promptDelete(node);
+    });
+  }
+  row.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    showCtxMenu(ev.clientX, ev.clientY, node);
+  });
+  row.addEventListener("dragstart", (ev) => {
+    ev.dataTransfer.setData("text/zcode-path", node.path);
+    ev.dataTransfer.effectAllowed = "move";
+  });
+  if (isDir) {
+    row.addEventListener("dragover", (ev) => {
+      ev.preventDefault();
+      row.classList.add("drop-target");
+    });
+    row.addEventListener("dragleave", () => row.classList.remove("drop-target"));
+    row.addEventListener("drop", async (ev) => {
+      ev.preventDefault();
+      row.classList.remove("drop-target");
+      const src = ev.dataTransfer.getData("text/zcode-path");
+      if (!src || src === node.path) return;
+      const name = src.split("/").pop();
+      const target = node.path + "/" + name;
+      if (target === src) return;
+      try {
+        await api("rename", { from: src, to: target });
+        await refreshTree();
+        toast("已移动: " + name);
+      } catch (e) { toast("移动失败: " + e.message, 5000); }
+    });
+  }
+  return row;
+}
+
+function rowDepth(rowEl) {
+  const px = parseInt(rowEl && rowEl.style.paddingLeft, 10) || 8;
+  return Math.max(0, Math.round((px - 8) / 14));
+}
+
+async function toggleDir(path, rowEl) {
+  if (state.expanded.has(path)) {
+    state.expanded.delete(path);
+    if (rowEl) {
+      rowEl.querySelector(".twisty").textContent = "▸";
+      const kids = rowEl.parentElement.querySelector(".tree-children");
+      if (kids) kids.classList.add("collapsed");
+    }
+  } else {
+    state.expanded.add(path);
+    if (rowEl) {
+      rowEl.querySelector(".twisty").textContent = "▾";
+      const kids = rowEl.parentElement.querySelector(".tree-children");
+      if (kids) {
+        kids.classList.remove("collapsed");
+        await loadChildrenInto(path, kids, rowDepth(rowEl) + 1);
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* tabs & editor                                                       */
+/* ------------------------------------------------------------------ */
+async function openFile(path) {
+  if (state.tabs.has(path)) {
+    activateTab(path);
+    return;
+  }
+  try {
+    const data = await api("read", { path });
+    const lang = langOf(path);
+    const model = monaco.editor.createModel(data.content, lang,
+      monaco.Uri.parse("inmemory://" + encodeURI(path)));
+    const tab = {
+      path, name: path.split("/").pop(),
+      model, viewState: null,
+      baseHash: data.hash, dirty: false, encoding: data.encoding, lang,
+    };
+    model.onDidChangeContent(() => {
+      if (tab._loading) return;
+      setDirty(tab, true);
+      scheduleLint(tab);
+    });
+    state.tabs.set(path, tab);
+    state.order.push(path);
+    renderTabs();
+    activateTab(path);
+  } catch (e) {
+    toast("打开失败: " + e.message, 5000);
+  }
+}
+
+function activateTab(path) {
+  const tab = state.tabs.get(path);
+  if (!tab) return;
+  state.activePath = path;
+  if (editor.getModel() !== tab.model) {
+    editor.setModel(tab.model);
+  }
+  if (tab.viewState) editor.restoreViewState(tab.viewState);
+  editor.focus();
+  $("#welcome").classList.add("hidden");
+  renderTabs();
+  updateStatus(tab);
+  runLint(tab);
+  updateOutline(tab);
+  markTreeActive(path);
+}
+
+function renderTabs() {
+  const host = $("#tabs");
+  host.innerHTML = "";
+  for (const path of state.order) {
+    const tab = state.tabs.get(path);
+    if (!tab) continue;
+    const el = document.createElement("div");
+    el.className = "tab" + (path === state.activePath ? " active" : "") + (tab.dirty ? " dirty" : "");
+    el.dataset.path = path;
+    el.innerHTML =
+      '<span class="t-icon">' + iconOf({ type: "file", path }) + "</span>" +
+      '<span class="t-name">' + esc(tab.name) + "</span>" +
+      '<button class="t-close" title="关闭">✕</button>';
+    el.addEventListener("click", (ev) => {
+      if (ev.target.closest(".t-close")) { closeTab(path); return; }
+      activateTab(path);
+    });
+    el.addEventListener("auxclick", (ev) => { if (ev.button === 1) closeTab(path); });
+    host.appendChild(el);
+  }
+  const dirtyCount = [...state.tabs.values()].filter((t) => t.dirty).length;
+  $("#stDirty").textContent = dirtyCount ? ("● " + dirtyCount + " 个未保存") : "";
+  $("#btnSave").disabled = !state.activePath;
+}
+
+function setDirty(tab, dirty) {
+  if (tab.dirty !== dirty) {
+    tab.dirty = dirty;
+    renderTabs();
+  } else {
+    const el = document.querySelector('.tab[data-path="' + CSS.escape(tab.path) + '"]');
+    if (el) el.classList.toggle("dirty", dirty);
+  }
+  const dirtyCount = [...state.tabs.values()].filter((t) => t.dirty).length;
+  $("#stDirty").textContent = dirtyCount ? ("● " + dirtyCount + " 个未保存") : "";
+}
+
+async function closeTab(path, force) {
+  const tab = state.tabs.get(path);
+  if (!tab) return;
+  if (tab.dirty && !force) {
+    if (!(await askConfirm("「" + tab.name + "」有未保存修改,关闭将丢弃。确定关闭?", { okText: "关闭" }))) return;
+  }
+  clearTimeout(state.saveTimers.get(path));
+  state.tabs.delete(path);
+  state.order = state.order.filter((p) => p !== path);
+  tab.model.dispose();
+  if (state.activePath === path) {
+    state.activePath = null;
+    if (state.order.length) activateTab(state.order[state.order.length - 1]);
+    else {
+      editor.setModel(null);
+      $("#welcome").classList.remove("hidden");
+      renderTabs();
+      $("#stLang").textContent = "";
+      $("#stCursor").textContent = "行 1, 列 1";
+      $("#outline").innerHTML = "";
+      setProblems([]);
+    }
+  } else {
+    renderTabs();
+  }
+}
+
+async function saveTab(tab) {
+  if (!tab) return;
+  try {
+    const content = tab.model.getValue();
+    const res = await api("save", {
+      path: tab.path, content,
+      baseHash: tab.baseHash, encoding: tab.encoding,
+    });
+    tab.baseHash = res.hash;
+    setDirty(tab, false);
+    updateStatus(tab);
+  } catch (e) {
+    if (e.message.includes("已被外部修改")) {
+      if (await askConfirm(e.message + "\n\n确定用编辑器内容覆盖外部修改?", { title: "保存冲突", okText: "覆盖" })) {
+        const res = await api("save", { path: tab.path, content: tab.model.getValue(), encoding: tab.encoding });
+        tab.baseHash = res.hash;
+        setDirty(tab, false);
+        toast("已覆盖外部修改并保存");
+      }
+    } else {
+      toast("保存失败: " + e.message, 5000);
+    }
+  }
+}
+
+async function saveAll() {
+  for (const tab of state.tabs.values()) {
+    if (tab.dirty) await saveTab(tab);
+  }
+  toast("全部已保存");
+}
+
+/* auto refresh tab bar on external change check is manual: Ctrl+Alt+R reload */
+async function reloadActive() {
+  const tab = state.tabs.get(state.activePath);
+  if (!tab) return;
+  if (tab.dirty && !(await askConfirm("放弃未保存修改并重新加载?", { okText: "重新加载" }))) return;
+  const data = await api("read", { path: tab.path });
+  tab._loading = true;
+  tab.model.setValue(data.content);
+  tab._loading = false;
+  tab.baseHash = data.hash;
+  setDirty(tab, false);
+  toast("已重新加载");
+}
+
+/* ------------------------------------------------------------------ */
+/* lint (JSON + basic heuristics)                                      */
+/* ------------------------------------------------------------------ */
+function scheduleLint(tab) {
+  clearTimeout(tab._lintTimer);
+  tab._lintTimer = setTimeout(() => runLint(tab), 400);
+}
+
+function runLint(tab) {
+  if (!tab) return;
+  const markers = [];
+  const lang = tab.model.getLanguageId();
+  if (lang === "json") {
+    try {
+      JSON.parse(tab.model.getValue());
+    } catch (e) {
+      const m = /position (\d+)/.exec(e.message);
+      let pos = tab.model.getPositionAt(m ? Number(m[1]) : 0);
+      markers.push({
+        severity: monaco.MarkerSeverity.Error,
+        message: "JSON 语法错误: " + e.message,
+        startLineNumber: pos.lineNumber, startColumn: pos.column,
+        endLineNumber: pos.lineNumber, endColumn: pos.column + 1,
+        source: "json",
+      });
+    }
+  } else if (lang === "css" || lang === "scss" || lang === "less") {
+    // brace balance check
+    const text = tab.model.getValue();
+    let depth = 0, line = 1, firstNeg = null;
+    for (const ch of text) {
+      if (ch === "\n") line++;
+      else if (ch === "{") depth++;
+      else if (ch === "}") { depth--; if (depth < 0 && !firstNeg) firstNeg = line; }
+    }
+    if (firstNeg) {
+      markers.push({
+        severity: monaco.MarkerSeverity.Error,
+        message: "多余的 }", startLineNumber: firstNeg, startColumn: 1,
+        endLineNumber: firstNeg, endColumn: 2, source: "brackets",
+      });
+    } else if (depth > 0) {
+      markers.push({
+        severity: monaco.MarkerSeverity.Warning,
+        message: "缺少 " + depth + " 个 }",
+        startLineNumber: line, startColumn: 1,
+        endLineNumber: line, endColumn: 2, source: "brackets",
+      });
+    }
+  }
+  monaco.editor.setModelMarkers(tab.model, "zcode-lint", markers);
+  const rows = markers.map((m) => ({
+    path: tab.path, line: m.startLineNumber, col: m.startColumn,
+    message: m.message, source: m.source,
+    severity: m.severity === monaco.MarkerSeverity.Error ? "error" : "warning",
+  }));
+  setProblems(rows);
+}
+
+function setProblems(rows) {
+  const list = $("#problemsList");
+  const nErr = rows.filter((r) => r.severity === "error").length;
+  const nWarn = rows.length - nErr;
+  $("#problemsCount").textContent =
+    "问题: " + rows.length + (rows.length ? " (" + nErr + " 错误, " + nWarn + " 警告)" : "");
+  list.innerHTML = "";
+  for (const r of rows) {
+    const el = document.createElement("div");
+    el.className = "pb-item";
+    el.innerHTML =
+      '<span class="sev">' + (r.severity === "error" ? "⛔" : "⚠️") + "</span>" +
+      "<span>" + esc(r.message) + "</span>" +
+      '<span class="src">' + esc(r.path) + ":" + r.line + ":" + r.col + "</span>";
+    el.addEventListener("click", () => {
+      openFile(r.path).then(() => {
+        const tab = state.tabs.get(r.path);
+        if (tab) {
+          editor.revealLineInCenter(r.line);
+          editor.setPosition({ lineNumber: r.line, column: r.col });
+          editor.focus();
+        }
+      });
+    });
+    list.appendChild(el);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* outline (simple symbol scan)                                        */
+/* ------------------------------------------------------------------ */
+const OUTLINE_PATTERNS = [
+  { kind: "def", rx: /^\s*def\s+([A-Za-z_]\w*)/, label: "def" },
+  { kind: "class", rx: /^\s*class\s+([A-Za-z_]\w*)/, label: "class" },
+  { kind: "func", rx: /^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/, label: "fn" },
+  { kind: "var", rx: /^\s*(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=/, label: "let" },
+  { kind: "head", rx: /^(#{1,3})\s+(.+)/, label: "md" },
+];
+
+function updateOutline(tab) {
+  const host = $("#outline");
+  host.innerHTML = "";
+  if (!tab) return;
+  const lang = tab.model.getLanguageId();
+  const lines = tab.model.getLinesContent();
+  let count = 0;
+  lines.forEach((line, i) => {
+    for (const p of OUTLINE_PATTERNS) {
+      if (p.label === "md" && lang !== "markdown") continue;
+      if (p.label !== "md" && lang === "markdown") continue;
+      const m = p.rx.exec(line);
+      if (m) {
+        count++;
+        const el = document.createElement("div");
+        el.className = "ol-item";
+        el.innerHTML = '<span class="kind">' + p.label + "</span><span>" +
+          esc(p.label === "md" ? m[2] : m[1]) + "</span>";
+        el.addEventListener("click", () => {
+          editor.revealLineInCenter(i + 1);
+          editor.setPosition({ lineNumber: i + 1, column: 1 });
+          editor.focus();
+        });
+        host.appendChild(el);
+        break;
+      }
+    }
+  });
+  if (!count) host.innerHTML = '<div class="ol-empty">当前文件无可识别符号</div>';
+}
+
+/* ------------------------------------------------------------------ */
+/* global search                                                       */
+/* ------------------------------------------------------------------ */
+async function doSearch() {
+  const q = $("#searchQuery").value.trim();
+  if (!q) return;
+  const btn = $("#btnSearch");
+  btn.disabled = true;
+  btn.textContent = "搜索中…";
+  try {
+    const res = await api("search", {
+      query: q,
+      caseSensitive: $("#searchCase").checked,
+      isRegex: $("#searchRegex").checked,
+      include: $("#searchInclude").value.trim(),
+      maxResults: 300,
+    });
+    renderSearchResults(res);
+  } catch (e) {
+    $("#searchResults").innerHTML = '<div class="ol-empty">' + esc(e.message) + "</div>";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "搜索";
+  }
+}
+
+function renderSearchResults(res) {
+  const host = $("#searchResults");
+  host.innerHTML = "";
+  if (!res.results.length) {
+    host.innerHTML = '<div class="ol-empty">无匹配结果</div>';
+    return;
+  }
+  const byFile = new Map();
+  for (const r of res.results) {
+    if (!byFile.has(r.path)) byFile.set(r.path, []);
+    byFile.get(r.path).push(r);
+  }
+  for (const [path, items] of byFile) {
+    const head = document.createElement("div");
+    head.className = "sr-file";
+    head.innerHTML = iconOf({ type: "file", path }) + " <b>" + esc(path) + "</b> (" + items.length + ")";
+    host.appendChild(head);
+    for (const item of items) {
+      const el = document.createElement("div");
+      el.className = "sr-item";
+      const before = item.lineText.slice(0, item.matchStart);
+      const match = item.lineText.slice(item.matchStart, item.matchEnd);
+      const after = item.lineText.slice(item.matchEnd);
+      el.innerHTML = '<span class="ln">' + item.line + "</span><span>" +
+        esc(before) + "<mark>" + esc(match) + "</mark>" + esc(after) + "</span>";
+      el.addEventListener("click", () => {
+        openFile(path).then(() => {
+          editor.revealLineInCenter(item.line);
+          editor.setPosition({ lineNumber: item.line, column: item.matchStart + 1 });
+          editor.focus();
+        });
+      });
+      host.appendChild(el);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* quick open (Ctrl+P)                                                 */
+/* ------------------------------------------------------------------ */
+async function setupQuickOpen() {
+  const overlay = $("#quickOpen");
+  const input = $("#qoInput");
+  const list = $("#qoList");
+  let sel = 0, items = [];
+
+  function render() {
+    list.innerHTML = "";
+    items.slice(0, 50).forEach((it, i) => {
+      const el = document.createElement("div");
+      el.className = "qo-item" + (i === sel ? " sel" : "");
+      el.innerHTML = '<span class="qo-name">' + iconOf({ type: "file", path: it }) + " " +
+        esc(it.split("/").pop()) + '</span><span class="qo-dir">' + esc(it) + "</span>";
+      el.addEventListener("click", () => pick(it));
+      list.appendChild(el);
+    });
+    if (!items.length) list.innerHTML = '<div class="qo-empty">无匹配文件</div>';
+  }
+
+  async function ensureFiles() {
+    if (!state.quickOpenFiles) {
+      try {
+        const res = await api("quickopen");
+        state.quickOpenFiles = res.files;
+      } catch (e) {
+        state.quickOpenFiles = [];
+      }
+    }
+  }
+
+  function filter() {
+    const q = input.value.toLowerCase().replace(/\s/g, "");
+    const files = state.quickOpenFiles || [];
+    if (!q) { items = files.slice(0, 100); return; }
+    items = [];
+    for (const f of files) {
+      const name = f.split("/").pop().toLowerCase();
+      const path = f.toLowerCase();
+      let ni = 0, pi = 0;
+      // subsequence match: name chars in order, then path chars in order
+      for (const ch of name) {
+        ni = path.indexOf(ch, ni);
+        if (ni < 0) break;
+        ni++;
+      }
+      if (ni >= 0) {
+        for (const ch of q) {
+          pi = path.indexOf(ch, pi);
+          if (pi < 0) break;
+          pi++;
+        }
+        if (pi >= 0) items.push(f);
+      }
+      if (items.length > 400) break;
+    }
+    // prefer basename matches
+    items.sort((a, b) => {
+      const an = a.split("/").pop().toLowerCase().startsWith(q) ? 0 : 1;
+      const bn = b.split("/").pop().toLowerCase().startsWith(q) ? 0 : 1;
+      return an - bn || a.length - b.length;
+    });
+  }
+
+  async function open() {
+    await ensureFiles();
+    filter();
+    sel = 0;
+    render();
+    overlay.classList.remove("hidden");
+    input.value = "";
+    input.focus();
+  }
+
+  function pick(path) {
+    overlay.classList.add("hidden");
+    openFile(path);
+  }
+
+  input.addEventListener("input", () => { filter(); sel = 0; render(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { sel = Math.min(sel + 1, Math.min(items.length, 50) - 1); render(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { sel = Math.max(sel - 1, 0); render(); e.preventDefault(); }
+    else if (e.key === "Enter") { if (items.length) pick(items[sel]); }
+    else if (e.key === "Escape") overlay.classList.add("hidden");
+  });
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay || e.target === list) overlay.classList.add("hidden");
+  });
+  state._quickOpenOpen = open;
+}
+
+/* ------------------------------------------------------------------ */
+/* context menu                                                        */
+/* ------------------------------------------------------------------ */
+function showCtxMenu(x, y, node) {
+  const menu = $("#ctxMenu");
+  const items = [];
+  if (node.type === "dir") {
+    items.push({ label: "新建文件", act: () => promptNew("file", node.path) });
+    items.push({ label: "新建文件夹", act: () => promptNew("folder", node.path) });
+    items.push({ sep: true });
+    if (node.path) {
+      items.push({ label: "在此目录打开终端(复制路径)", act: () => { navigator.clipboard.writeText(state.root + "/" + node.path); toast("路径已复制"); } });
+    }
+  } else {
+    items.push({ label: "打开", act: () => openFile(node.path) });
+    items.push({ label: "复制路径", act: () => { navigator.clipboard.writeText(state.root + "/" + node.path); toast("路径已复制"); } });
+  }
+  if (node.path) {
+    items.push({ sep: true });
+    items.push({ label: "重命名 / 移动", act: () => promptRename(node) });
+    items.push({ label: "删除", danger: true, act: () => promptDelete(node) });
+  }
+  menu.innerHTML = "";
+  for (const it of items) {
+    if (it.sep) {
+      const s = document.createElement("div");
+      s.className = "ctx-sep";
+      menu.appendChild(s);
+      continue;
+    }
+    const el = document.createElement("div");
+    el.className = "ctx-item" + (it.danger ? " danger" : "");
+    el.textContent = it.label;
+    el.addEventListener("click", () => { menu.classList.add("hidden"); it.act(); });
+    menu.appendChild(el);
+  }
+  menu.classList.remove("hidden");
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = Math.min(x, window.innerWidth - rect.width - 6) + "px";
+  menu.style.top = Math.min(y, window.innerHeight - rect.height - 6) + "px";
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#ctxMenu")) $("#ctxMenu").classList.add("hidden");
+});
+
+/* single modal dialog used by both askInput and askConfirm; rebuilt on every
+ * open so no state leaks between invocations (sandboxed iframes have no
+ * window.prompt/confirm, so this replaces both) */
+function askDialog({ title, message, value, multiline, okText, cancelText, danger }) {
+  return new Promise((resolve) => {
+    let overlay = document.getElementById("dlgOverlay");
+    if (overlay) overlay.remove(); // rebuild from scratch each time
+    overlay = document.createElement("div");
+    overlay.id = "dlgOverlay";
+    const isInput = value !== undefined;
+    overlay.innerHTML =
+      '<div id="dlgBox">' +
+      '<div id="dlgTitle"></div>' +
+      (isInput
+        ? '<input id="dlgInput" type="text" spellcheck="false">'
+        : '<div id="dlgMsg"></div>') +
+      '<div id="dlgBtns">' +
+      '<button id="dlgCancel" class="btn"></button>' +
+      '<button id="dlgOk" class="btn primary"></button>' +
+      "</div></div>";
+    document.body.appendChild(overlay);
+    const box = overlay.querySelector("#dlgBox");
+    const done = (val) => {
+      overlay.remove();
+      document.removeEventListener("keydown", onKey, true);
+      resolve(val);
+    };
+    const ok = () => done(isInput ? overlay.querySelector("#dlgInput").value.trim() : true);
+    const cancel = () => done(isInput ? null : false);
+    const onKey = (e) => {
+      if (!document.getElementById("dlgOverlay")) return;
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); ok(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); }
+    };
+    overlay.querySelector("#dlgTitle").textContent = title || "";
+    if (isInput) {
+      const input = overlay.querySelector("#dlgInput");
+      input.value = value || "";
+    } else {
+      const msg = overlay.querySelector("#dlgMsg");
+      msg.textContent = message || "";
+      if (multiline) msg.style.whiteSpace = "pre-wrap";
+    }
+    overlay.querySelector("#dlgOk").textContent = okText || "确定";
+    const okBtn = overlay.querySelector("#dlgOk");
+    if (danger) { okBtn.style.background = "#a1260d"; okBtn.style.borderColor = "#a1260d"; }
+    overlay.querySelector("#dlgCancel").textContent = cancelText || "取消";
+    overlay.classList.remove("hidden");
+    (isInput ? overlay.querySelector("#dlgInput") : okBtn).focus();
+    if (isInput) overlay.querySelector("#dlgInput").select();
+    overlay.onclick = (e) => { if (!box.contains(e.target)) cancel(); };
+    overlay.querySelector("#dlgOk").onclick = ok;
+    overlay.querySelector("#dlgCancel").onclick = cancel;
+    document.addEventListener("keydown", onKey, true);
+  });
+}
+
+function askInput(title, value) {
+  return askDialog({ title, value });
+}
+
+function askConfirm(message, opts = {}) {
+  return askDialog({
+    title: opts.title || "确认",
+    message,
+    multiline: true,
+    okText: opts.okText || "确定",
+    cancelText: opts.cancelText || "取消",
+    danger: opts.danger,
+  });
+}
+
+async function promptNew(kind, dirPath) {
+  const base = dirPath ? dirPath + "/" : "";
+  const name = await askInput(
+    kind === "file" ? "新文件名(可含子目录):" : "新文件夹名:",
+    kind === "file" ? "untitled.py" : "新建文件夹",
+  );
+  if (!name) return;
+  try {
+    await api(kind === "file" ? "newFile" : "newFolder", { path: base + name });
+    await refreshTree();
+    if (kind === "file") openFile(base + name);
+  } catch (e) { toast("创建失败: " + e.message, 5000); }
+}
+
+async function promptRename(node) {
+  // default: same directory — plain rename; editing the directory part moves
+  // the file/folder (fs_rename handles both)
+  const dir = node.path.includes("/") ? node.path.slice(0, node.path.lastIndexOf("/") + 1) : "";
+  const target = await askDialog({
+    title: "重命名或移动(工作区相对路径)",
+    value: node.path,
+    okText: "应用",
+  });
+  if (!target || target === node.path) return;
+  try {
+    await api("rename", { from: node.path, to: target });
+    // refresh open tab if renamed
+    if (state.tabs.has(node.path)) {
+      const tab = state.tabs.get(node.path);
+      clearTimeout(state.saveTimers.get(node.path));
+      state.tabs.delete(node.path);
+      state.order = state.order.filter((p) => p !== node.path);
+      tab.model.dispose();
+      state.quickOpenFiles = null;
+      await openFile(target);
+    }
+    state.quickOpenFiles = null;
+    await refreshTree();
+    toast(target.slice(0, dir.length) === dir && dir ? "已重命名" : "已移动");
+  } catch (e) { toast("重命名失败: " + e.message, 5000); }
+}
+
+async function promptDelete(node) {
+  if (!(await askConfirm("确定删除「" + node.path + "」?" + (node.type === "dir" ? "\n文件夹及其全部内容将被删除!" : ""), { title: "删除", okText: "删除", danger: true }))) return;
+  try {
+    await api("delete", { path: node.path });
+    if (state.tabs.has(node.path)) closeTab(node.path, true);
+    // close child tabs of deleted dir
+    for (const p of [...state.order]) {
+      if (p.startsWith(node.path + "/")) closeTab(p, true);
+    }
+    state.quickOpenFiles = null;
+    await refreshTree();
+    toast("已删除");
+  } catch (e) { toast("删除失败: " + e.message, 5000); }
+}
+
+/* ------------------------------------------------------------------ */
+/* status bar                                                          */
+/* ------------------------------------------------------------------ */
+function updateStatus(tab) {
+  if (!tab) return;
+  $("#stLang").textContent = tab.lang;
+  $("#stEnc").textContent = tab.encoding === "utf-8-sig" ? "UTF-8 BOM" : (tab.encoding || "utf-8").toUpperCase();
+}
+
+function markTreeActive(path) {
+  document.querySelectorAll(".tree-row.active").forEach((el) => el.classList.remove("active"));
+  const row = document.querySelector('.tree-row[data-path="' + CSS.escape(path) + '"]');
+  if (row) {
+    row.classList.add("active");
+    row.scrollIntoView({ block: "nearest" });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* shortcuts                                                           */
+/* ------------------------------------------------------------------ */
+function wireMonacoShortcuts() {
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+    const tab = state.tabs.get(state.activePath);
+    if (tab) saveTab(tab);
+  });
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP, () => {
+    if (state._quickOpenOpen) state._quickOpenOpen();
+  });
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => saveAll());
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyR, () => reloadActive());
+}
+
+document.addEventListener("keydown", (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === "s") {
+    e.preventDefault();
+    if (e.shiftKey) saveAll();
+    else {
+      const tab = state.tabs.get(state.activePath);
+      if (tab) saveTab(tab);
+    }
+  } else if (mod && e.key.toLowerCase() === "p" && !e.shiftKey) {
+    e.preventDefault();
+    if (state._quickOpenOpen) state._quickOpenOpen();
+  } else if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
+    e.preventDefault();
+    switchPane("search");
+    $("#searchQuery").focus();
+  } else if (mod && e.key.toLowerCase() === "r" && e.altKey) {
+    e.preventDefault();
+    reloadActive();
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* sidebar panes & misc wiring                                         */
+/* ------------------------------------------------------------------ */
+function switchPane(name) {
+  document.querySelectorAll(".side-tab").forEach((t) =>
+    t.classList.toggle("active", t.dataset.pane === name));
+  document.querySelectorAll(".side-pane").forEach((p) =>
+    p.classList.toggle("active", p.id === "pane-" + name));
+}
+
+document.querySelectorAll(".side-tab").forEach((t) =>
+  t.addEventListener("click", () => switchPane(t.dataset.pane)));
+
+$("#btnNewFile").addEventListener("click", () => promptNew("file", ""));
+$("#btnNewFolder").addEventListener("click", () => promptNew("folder", ""));
+$("#btnRefresh").addEventListener("click", async () => {
+  state.quickOpenFiles = null;
+  await refreshTree();
+  toast("已刷新");
+});
+$("#btnSave").addEventListener("click", () => {
+  const tab = state.tabs.get(state.activePath);
+  if (tab) saveTab(tab);
+});
+$("#btnSaveAll").addEventListener("click", saveAll);
+$("#btnSearch").addEventListener("click", doSearch);
+$("#searchQuery").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+$("#problemsToggle").addEventListener("click", () => {
+  $("#problemsPanel").classList.toggle("collapsed");
+  if (window.editor) editor.layout();
+});
+
+/* sidebar resize */
+(() => {
+  const sb = $("#sidebar"), sp = $("#splitter");
+  let dragging = false;
+  sp.addEventListener("mousedown", (e) => { dragging = true; e.preventDefault(); });
+  document.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const w = Math.max(180, Math.min(480, e.clientX));
+    sb.style.width = w + "px";
+    if (window.editor) editor.layout();
+  });
+  document.addEventListener("mouseup", () => { dragging = false; });
+})();
+
+/* beforeunload guard */
+window.addEventListener("beforeunload", (e) => {
+  if ([...state.tabs.values()].some((t) => t.dirty)) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+</script>
+</body>
+</html>

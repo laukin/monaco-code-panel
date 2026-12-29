@@ -1,0 +1,98 @@
+<!-- panel body: same layout as the web app, served inside the ZCode panel iframe -->
+<div id="app">
+  <header id="titlebar">
+    <div class="tb-left">
+      <span class="logo">⌘</span>
+      <span class="title">Code Editor</span>
+      <span class="root-path" id="rootPath" title="">…</span>
+    </div>
+    <div class="tb-right">
+      <button id="btnSave" class="btn primary" title="保存当前文件 (Ctrl+S)">保存</button>
+      <button id="btnSaveAll" class="btn" title="保存全部脏文件">全部保存</button>
+      <span id="srvStatus" class="srv-status">●</span>
+    </div>
+  </header>
+
+  <div id="main">
+    <aside id="sidebar">
+      <div class="side-tabs">
+        <button class="side-tab active" data-pane="explorer" title="资源管理器">🗂</button>
+        <button class="side-tab" data-pane="search" title="全局搜索 (Ctrl+Shift+F)">🔍</button>
+        <button class="side-tab" data-pane="outline" title="大纲">📋</button>
+      </div>
+      <div class="side-panes">
+        <div class="side-pane active" id="pane-explorer">
+          <div class="pane-header">
+            <span>资源管理器</span>
+            <span class="pane-actions">
+              <button id="btnNewFile" class="icon-btn" title="新建文件">＋📄</button>
+              <button id="btnNewFolder" class="icon-btn" title="新建文件夹">＋📁</button>
+              <button id="btnRefresh" class="icon-btn" title="刷新">⟳</button>
+            </span>
+          </div>
+          <div id="fileTree" class="file-tree" role="tree"></div>
+        </div>
+        <div class="side-pane" id="pane-search">
+          <div class="pane-header"><span>全局搜索</span></div>
+          <div class="search-form">
+            <input id="searchQuery" type="text" placeholder="搜索内容…">
+            <div class="search-opts">
+              <label><input type="checkbox" id="searchCase"> 区分大小写</label>
+              <label><input type="checkbox" id="searchRegex"> .* 正则</label>
+            </div>
+            <input id="searchInclude" type="text" placeholder="文件过滤,如 *.py,*.md">
+            <button id="btnSearch" class="btn primary wide">搜索</button>
+          </div>
+          <div id="searchResults" class="search-results"></div>
+        </div>
+        <div class="side-pane" id="pane-outline">
+          <div class="pane-header"><span>大纲</span></div>
+          <div id="outline" class="outline"></div>
+        </div>
+      </div>
+    </aside>
+
+    <div id="splitter"></div>
+
+    <section id="editorArea">
+      <div id="tabbar">
+        <div id="tabs"></div>
+      </div>
+      <div id="editorHost">
+        <div id="editor"></div>
+        <div id="welcome" class="welcome">
+          <h1>Code Editor</h1>
+          <p>VS Code 内核 · ZCode 面板版</p>
+          <ul>
+            <li>左侧打开文件,或按 <kbd>Ctrl</kbd>+<kbd>P</kbd> 快速打开</li>
+            <li><kbd>Ctrl</kbd>+<kbd>S</kbd> 保存 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> 全局搜索</li>
+            <li>文件读写经 ZCode 工具完成,仅限当前工作区</li>
+            <li style="color:#8a99b8">若界面长时间未加载文件树:在对话里发一条消息(如「打开代码面板」),ZCode 会完成服务连接后自动重试</li>
+          </ul>
+        </div>
+      </div>
+      <div id="problemsPanel" class="collapsed">
+        <div class="problems-header" id="problemsToggle">
+          <span id="problemsCount">问题: 0</span>
+          <span class="chevron">▾</span>
+        </div>
+        <div id="problemsList" class="problems-list"></div>
+      </div>
+      <footer id="statusbar">
+        <span id="stCursor">行 1, 列 1</span>
+        <span id="stLang"></span>
+        <span id="stEnc"></span>
+        <span id="stDirty"></span>
+        <span class="spacer"></span>
+        <span id="stRoot" class="dim"></span>
+      </footer>
+    </section>
+  </div>
+</div>
+
+<div id="quickOpen" class="hidden">
+  <input id="qoInput" type="text" placeholder="输入文件名…">
+  <div id="qoList"></div>
+</div>
+
+<div id="ctxMenu" class="hidden"></div>

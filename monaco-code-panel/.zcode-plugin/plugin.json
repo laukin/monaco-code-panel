@@ -1,0 +1,41 @@
+{
+  "name": "monaco-code-panel",
+  "version": "0.6.3",
+  "description": "Code editor panel for ZCode: a Monaco (VS Code kernel) based file tree + tab editor that opens directly in a ZCode panel. No web server, no port — file access goes through MCP tools bounded to the workspace root. Multi-language syntax highlighting, smart indent, bracket colorization, JSON diagnostics, tabs, global search and quick open.",
+  "description_i18n": {
+    "zh-CN": "ZCode 代码编辑器面板：基于 Monaco（VS Code 内核）的文件树+多标签编辑器，直接在 ZCode 面板中打开。无 web 服务、无端口，文件读写经 MCP 工具限定在工作区根内。多语言语法着色、智能缩进、括号配色、JSON 诊断、全局搜索与快速打开。"
+  },
+  "author": {
+    "name": "Laukin"
+  },
+  "skills": "skills",
+  "mcpServers": {
+    "monaco-code-panel": {
+      "type": "stdio",
+      "command": "node.exe",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/dist/server.mjs"
+      ],
+      "cwd": "${ZCODE_PROJECT_DIR}",
+      "env": {
+        "ZCODE_WORKSPACE_ROOT": "${ZCODE_PROJECT_DIR}"
+      },
+      "isolation": "workspace"
+    }
+  },
+  "ui": {
+    "surfaces": [
+      {
+        "id": "monaco-code-panel",
+        "title": {
+          "zh-CN": "代码编辑器",
+          "en-US": "Code Editor"
+        },
+        "icon": "code",
+        "server": "monaco-code-panel",
+        "resourceUri": "ui://monaco-code-panel/panel.html",
+        "availability": "session"
+      }
+    ]
+  }
+}
